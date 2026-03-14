@@ -1,0 +1,14 @@
+# Ignore generated encounter screenshots
+encounters/
+
+# Ignore log files
+*.log
+
+# Ignore Python cache files
+__pycache__/
+*.pyc
+# Ignore video recordings
+Videos/
+misc/
+# Ignore live-calibrated menu screenshots (Starts with a number)
+[1-8]_*.png
