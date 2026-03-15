@@ -4,6 +4,18 @@ import serial
 import time
 import os
 import logging
+
+#Global variables
+shiny_zone_ux = 264
+shiny_zone_uy = 109
+shiny_zone_lx = 312
+shiny_zone_ly = 151
+
+gender_zone_ux = 200
+gender_zone_uy = 20
+gender_zone_lx = 230
+gender_zone_ly = 50
+
 # --- CREATE ENCOUNTER LOG FOLDER ---
 os.makedirs("encounters", exist_ok=True)
 # --- LOGGING SETUP ---
@@ -19,6 +31,16 @@ logging.basicConfig(
 # (HSV color bounds for detecting the yellow shiny star)
 lower_yellow = np.array([20, 100, 150])
 upper_yellow = np.array([35, 255, 255])
+
+# --- GENDER DETECTION COLORS (HSV) ---
+# Blue for the Male symbol (♂)
+lower_blue = np.array([100, 150, 150])
+upper_blue = np.array([130, 255, 255])
+# Red/Pink for the Female symbol (♀)
+lower_red1 = np.array([0, 150, 150])
+upper_red1 = np.array([10, 255, 255])
+lower_red2 = np.array([160, 150, 150])
+upper_red2 = np.array([180, 255, 255])
 
 # --- CONFIGURATION ---
 # (COM port of your ESP32, e.g., 'COM6' on Windows, '/dev/ttyUSB0' on Linux)
@@ -43,10 +65,7 @@ def calculate_crc8(data_bytes):
                 data = (data << 1) & 0xFF
         crc = data
     return crc
-shiny_zone_ux = 201
-shiny_zone_uy = 77
-shiny_zone_lx = 234
-shiny_zone_ly = 103
+
 def build_packet(byte0, byte1, byte2):
     # Vanilla Mode uses an 8-byte payload + CRC
     # 0x80 is the center position for joysticks in Vanilla Mode
@@ -234,7 +253,7 @@ class ShinyAuto:
         # ---------------------------------------------------------
         elif self.state == "PHASE_4_CHECK":
             # Wait 1.5s for the menu sliding animation
-            if curr_time - self.last_press_time > 3:
+            if curr_time - self.last_press_time > 1.5:
                 
                 # Camera flushing: Ensures we have a current frame from the camera
                 logging.info("Flushing camera buffer...")
@@ -287,8 +306,29 @@ class ShinyAuto:
                     fresh_gray = cv2.cvtColor(fresh_frame, cv2.COLOR_BGR2GRAY)
                     
                     # --- Collect and count the stats ---
-                    # Scan for Gender and Nature templates
-                    gender = self.get_best_match(fresh_gray, tmps['genders'], 0.85)
+                    # --- NEW: GENDER DETECTION (COLOR MASKING) ---
+                    # 1. Crop the small box where the gender symbol appears
+                    gender_roi = fresh_frame[gender_zone_uy:gender_zone_ly, gender_zone_ux:gender_zone_lx]
+                    hsv_gender = cv2.cvtColor(gender_roi, cv2.COLOR_BGR2HSV)
+                    
+                    # 2. Check for Blue pixels (Male)
+                    blue_mask = cv2.inRange(hsv_gender, lower_blue, upper_blue)
+                    blue_pixels = cv2.countNonZero(blue_mask)
+                    
+                    # 3. Check for Red pixels (Female) - Red wraps around the HSV spectrum, so we combine two masks
+                    red_mask1 = cv2.inRange(hsv_gender, lower_red1, upper_red1)
+                    red_mask2 = cv2.inRange(hsv_gender, lower_red2, upper_red2)
+                    red_mask = cv2.bitwise_or(red_mask1, red_mask2)
+                    red_pixels = cv2.countNonZero(red_mask)
+                    
+                    # 4. Decide the gender based on which color has more than 10 pixels
+                    if blue_pixels > 10:
+                        gender = 'Male'
+                    elif red_pixels > 10:
+                        gender = 'Female'
+                    else:
+                        gender = 'Unknown'
+                    # ------------------------------------------------
                     nature = self.get_best_match(fresh_gray, tmps['natures'], 0.85)
                     
                     # --- NEW: SAVE FOR HUD MEMORY ---
@@ -362,11 +402,13 @@ def mouse_handler(event, x, y, flags, param):
 # --- MAIN LOOP ---
 def main():
     global ser, auto_mode, shiny_zone_ux, shiny_zone_uy, shiny_zone_lx, shiny_zone_ly
+    global gender_zone_ux, gender_zone_uy, gender_zone_lx, gender_zone_ly 
     # Try to connect to the ESP32
     try:
         ser = serial.Serial(ESP32_PORT, BAUD_RATE, timeout=1)
         time.sleep(2.5) 
         print("Initiating Vanilla Mode handshake...")
+        logging.info("Initiating Vanilla Mode handshake...")
         # Send Vanilla Mode handshake packets
         ser.write(bytearray([0xFF])); time.sleep(0.1)
         ser.write(bytearray([0x44])); time.sleep(0.1)
@@ -540,11 +582,12 @@ def main():
         if key == ord('q'): 
             break
 
-        elif key in [ord('1'), ord('2'), ord('3'), ord('4'), ord('5'), ord('6'), ord('7'), ord('8'), ord('9')]:
-            # --- SHINY ZONE CALIBRATION (KEY 7) ---
+        elif key in [ord('0'), ord('1'), ord('2'), ord('3'), ord('4'), ord('5'), ord('6'), ord('7'), ord('8'), ord('9')]:
+            # --- SHINY ZONE CALIBRATION (KEY 9) ---
             if key == ord('9'):
                 print("\n--- SHINY ZONE CALIBRATION ---")
                 print("Drag a box over the empty space above the Pokeball, then press ENTER.")
+                
                 
                 roi = cv2.selectROI("Snipping Tool", frame, showCrosshair=True, fromCenter=False)
                 cv2.destroyWindow("Snipping Tool")
@@ -558,13 +601,36 @@ def main():
                     print(f"✅ Success! New Shiny Zone active.")
                     print(f"⚠️ IMPORTANT: Update the top of your script with these numbers later:")
                     print(f"shiny_zone_ux = {shiny_zone_ux}")
+                    logging.info(f"shiny_zone_ux = {shiny_zone_ux}")
                     print(f"shiny_zone_uy = {shiny_zone_uy}")
+                    logging.info(f"shiny_zone_uy = {shiny_zone_uy}")
                     print(f"shiny_zone_lx = {shiny_zone_lx}")
+                    logging.info(f"shiny_zone_lx = {shiny_zone_lx}")
                     print(f"shiny_zone_ly = {shiny_zone_ly}")
+                    logging.info(f"shiny_zone_ly = {shiny_zone_ly}")
                 else:
                     print("❌ Capture cancelled.")
-                    
-            # --- TEMPLATE CALIBRATION ---
+            # --- GENDER ZONE CALIBRATION (KEY 0) ---
+            # --- GENDER ZONE CALIBRATION (KEY 0) ---
+            elif key == ord('0'):
+                print("\n--- GENDER ZONE CALIBRATION ---")
+                print("Drag a tight box around the Male/Female symbol next to the name, then press ENTER.")
+
+                roi = cv2.selectROI("Snipping Tool", frame, showCrosshair=True, fromCenter=False)
+                cv2.destroyWindow("Snipping Tool")
+
+                if roi[2] > 0 and roi[3] > 0:
+                    gender_zone_ux = int(roi[0])
+                    gender_zone_uy = int(roi[1])
+                    gender_zone_lx = int(roi[0] + roi[2])
+                    gender_zone_ly = int(roi[1] + roi[3])
+                    print(f"Success! New Gender Zone active.")
+                    print(f"IMPORTANT: Update your script with these numbers later:")
+                    print(f"gender_zone_ux = {gender_zone_ux} | gender_zone_uy = {gender_zone_uy}")
+                    print(f"gender_zone_lx = {gender_zone_lx} | gender_zone_ly = {gender_zone_ly}")
+                else:
+                    print("Capture cancelled.")  
+            # --- TEMPLATE CALIBRATION (KEYS 1-8) ---    
             else:
                 map_dict = {
                     ord('1'): ('title', '1_title_screen_leaf_green.png'),
@@ -592,9 +658,9 @@ def main():
                     cv2.imwrite(filename, snippet)
                     # Instantly update the bot's live memory dictionary
                     tmps[tmp_key] = snippet
-                    print(f"✅ Success! Saved and loaded new template: {filename}")
+                    print(f"Success! Saved and loaded new template: {filename}")
                 else:
-                    print("❌ Capture cancelled.")
+                    print("Capture cancelled.")
                     
             # Flush the camera buffer so the game feed catches up to real-time
             print("Catching up to live feed...")
