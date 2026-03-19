@@ -11,10 +11,10 @@ shiny_zone_uy = 109
 shiny_zone_lx = 312
 shiny_zone_ly = 151
 
-gender_zone_ux = 200
-gender_zone_uy = 20
-gender_zone_lx = 230
-gender_zone_ly = 50
+gender_zone_ux = 284
+gender_zone_uy = 68
+gender_zone_lx = 311
+gender_zone_ly = 92
 
 # --- CREATE ENCOUNTER LOG FOLDER ---
 os.makedirs("encounters", exist_ok=True)
@@ -92,11 +92,11 @@ DPAD_RIGHT= build_packet(0x00, 0x00, 0x02)
 # --- CLASS DEFINITION FOR AUTOMATION ---
 class ShinyAuto:
     def __init__(self, ser):
-        self.ser = ser
+        self.ser = ser 
         self.last_press_time = 0
         self.last_debug_time = 0  # (Timer to throttle console output)
         self.wait_start_time = 0
-        self.reset_count = 2698   # (Your starting reset count)
+        self.reset_count = 0   # (Your starting reset count)
         self.state = "PHASE_1_BOOT"
         
         # --- NEW: STAT TRACKERS ---
@@ -105,33 +105,33 @@ class ShinyAuto:
         self.last_gender = "Waiting..."
         # (Session dictionaries to count what we see)
         # STAT TRACKERS ---
-        self.genders_seen = {'Male': 2218, 'Female': 311}
+        self.genders_seen = {'Male': 0, 'Female': 0}
         self.natures_seen = {
-            'Audaz/Brave': 120,
-            'Pícara/Naughty': 121,
-            'Serena/Calm': 118,
-            'Alegre/Jolly': 118,
-            'Miedosa/Timid': 111,
-            'Plácida/Relaxed': 111,
-            'Ingenua/Naive': 110,
-            'Cauta/Careful': 108,
-            'Agitada/Impish': 105,
-            'Firme/Adamant': 105,
-            'Alocada/Rash': 105,
-            'Mansa/Quiet': 105,
-            'Afable/Mild': 106,
-            'Floja/Lax': 102,
-            'Osada/Bold': 102,
-            'Huraña/Lonely': 98,
-            'Dócil/Docile': 99,
-            'Grosera/Sassy': 93,
-            'Activa/Hasty': 89,
-            'Rara/Quirky': 90,
-            'Fuerte/Hardy': 86,
-            'Tímida/Bashful': 86,
-            'Seria/Serious': 85,
-            'Modesta/Modest': 80,
-            'Amable/Gentle': 76
+            'Audaz/Brave': 0,
+            'Pícara/Naughty': 0,
+            'Serena/Calm': 0,
+            'Alegre/Jolly': 0,
+            'Miedosa/Timid': 0,
+            'Plácida/Relaxed': 0,
+            'Ingenua/Naive': 0,
+            'Cauta/Careful': 0,
+            'Agitada/Impish': 0,
+            'Firme/Adamant': 0,
+            'Alocada/Rash': 0,
+            'Mansa/Quiet': 0,
+            'Afable/Mild': 0,
+            'Floja/Lax': 0,
+            'Osada/Bold': 0,
+            'Huraña/Lonely': 0,
+            'Dócil/Docile': 0,
+            'Grosera/Sassy': 0,
+            'Activa/Hasty': 0,
+            'Rara/Quirky': 0,
+            'Fuerte/Hardy': 0,
+            'Tímida/Bashful': 0,
+            'Seria/Serious': 0,
+            'Modesta/Modest': 0,
+            'Amable/Gentle': 0
         }
         
     def send(self, packet, label, hold=0.1, wait=0.1):
@@ -221,7 +221,7 @@ class ShinyAuto:
         elif self.state == "PHASE_2_WAIT":
             # The video feed continues to update while we are in this state!
             # We just check if 4.5 seconds have passed since we saw the rival.
-            if curr_time - self.wait_start_time > 4.5:
+            if curr_time - self.wait_start_time > 3.5:
                 self.send(BTN_START, "START BUTTON", wait=1.0)
                 self.state = "PHASE_3_MENU"
 
@@ -439,12 +439,7 @@ def main():
         'choose':  cv2.imread('6_elige_pokemon.png', 0),
         'datos':   cv2.imread('7_datos.png', 0),     
         'info':    cv2.imread('8_info_pokemon.png', 0),
-        
-        # --- SUB-DICTIONARIES FOR STAT TEMPLATES ---
-        'genders': {
-            'Male':   cv2.imread('gender_male.png', 0),
-            'Female': cv2.imread('gender_female.png', 0)
-        },
+
         'natures': {
             'Activa/Hasty':   cv2.imread('natures_folder/nature_activa.png', 0),
             'Huraña/Lonely':  cv2.imread('natures_folder/nature_hurana.png', 0),
